@@ -1,0 +1,54 @@
+name: Cleanup old releases (EXE repo)
+
+# EXE deposuna konur. Son KEEP adet release tutulur, eskiler silinir.
+# Böylece eski kurulum EXE'leri depoyu doldurmaz.
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"   # her Pazartesi 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: "Tutulacak release sayısı"
+        required: false
+        default: "10"
+      dry_run:
+        description: "Sadece listele, silme"
+        type: choice
+        options: ["false", "true"]
+        default: "false"
+
+permissions:
+  contents: write
+
+env:
+  KEEP: ${{ github.event.inputs.keep || '10' }}
+  DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Eski release'leri sil
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "Repo: $REPO  |  Tutulacak: $KEEP  |  Dry run: $DRY_RUN"
+          releases=$(gh release list --repo "$REPO" --limit 100 --json tagName,createdAt --jq 'sort_by(.createdAt) | reverse | .[].tagName')
+          count=0
+          for tag in $releases; do
+            count=$((count+1))
+            if [ "$count" -le "$KEEP" ]; then
+              echo "TUT   : $tag"
+              continue
+            fi
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "SILINIR: $tag (dry run)"
+            else
+              echo "SILINIR: $tag"
+              gh release delete "$tag" --repo "$REPO" --yes --cleanup-tag
+            fi
+          done
+          echo "Toplam release: $count"
