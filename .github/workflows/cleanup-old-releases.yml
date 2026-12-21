@@ -2,6 +2,10 @@ name: Cleanup old releases (EXE repo)
 
 # EXE deposuna konur. Son KEEP adet release tutulur, eskiler silinir.
 # Böylece eski kurulum EXE'leri depoyu doldurmaz.
+#
+# ÖNEMLİ: `gh release list` varsayılan olarak EN YENİDEN eskiye sıralar.
+# Sıralamayı jq ile "düzeltmeye" çalışmayın (createdAt alanı yoksa liste ters döner
+# ve yanlışlıkla en yeni sürümler silinir - 2026-12-21'de yaşandı).
 
 on:
   schedule:
@@ -16,7 +20,7 @@ on:
         description: "Sadece listele, silme"
         type: choice
         options: ["false", "true"]
-        default: "false"
+        default: "true"
 
 permissions:
   contents: write
@@ -36,12 +40,13 @@ jobs:
         run: |
           set -euo pipefail
           echo "Repo: $REPO  |  Tutulacak: $KEEP  |  Dry run: $DRY_RUN"
-          releases=$(gh release list --repo "$REPO" --limit 100 --json tagName,createdAt --jq 'sort_by(.createdAt) | reverse | .[].tagName')
+          # gh release list zaten en yeniden eskiye sıralıdır; ilk KEEP tanesi korunur.
+          releases=$(gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName')
           count=0
           for tag in $releases; do
             count=$((count+1))
             if [ "$count" -le "$KEEP" ]; then
-              echo "TUT   : $tag"
+              echo "TUT    : $tag"
               continue
             fi
             if [ "$DRY_RUN" = "true" ]; then
